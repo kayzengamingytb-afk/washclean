@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Wash Clean - Réservation</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -86,6 +87,11 @@
               <label class="block text-sm font-semibold text-gray-700">📱 Téléphone</label>
               <input type="tel" name="phone" required class="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all duration-200 bg-gray-50 focus:bg-white">
             </div>
+          </div>
+
+          <div class="space-y-2">
+            <label class="block text-sm font-semibold text-gray-700">📧 Email (pour la confirmation)</label>
+            <input type="email" name="email" required class="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all duration-200 bg-gray-50 focus:bg-white" placeholder="votre@email.fr">
           </div>
 
           <div class="grid md:grid-cols-3 gap-4">
@@ -266,7 +272,9 @@
           <span class="text-white text-3xl">✅</span>
         </div>
         <h3 class="text-2xl font-bold text-gray-900 mb-3">Réservation confirmée !</h3>
-        <p class="text-gray-600 mb-6 leading-relaxed">Votre créneau a été réservé avec succès. Nous vous contacterons pour confirmer.</p>
+        <p class="text-gray-600 mb-2 leading-relaxed">Votre créneau a été réservé avec succès.</p>
+        <p id="emailConfirmMsg" class="text-sm text-green-600 mb-6 font-medium hidden">Un email de confirmation vous a été envoyé.</p>
+        <p id="emailErrorMsg" class="text-sm text-orange-500 mb-6 font-medium hidden">Nous vous contacterons pour confirmer votre rendez-vous.</p>
         <button onclick="closeModal()" class="bg-gradient-to-r from-primary to-secondary text-white px-8 py-3 rounded-xl hover:from-secondary hover:to-primary transition-all duration-300 font-semibold shadow-lg hover:shadow-xl transform hover:-translate-y-1">
           Parfait !
         </button>
@@ -275,7 +283,72 @@
   </div>
 
   <script>
-    // Configuration des créneaux
+    // ─── Configuration EmailJS ─────────────────────────────────────────────────
+    // Créez un compte gratuit sur https://www.emailjs.com
+    // Renseignez vos clés dans admin.html > onglet "Configuration Email"
+    const EMAIL_CONFIG_KEY = 'washclean_email_config';
+
+    function getEmailConfig() {
+      try {
+        return JSON.parse(localStorage.getItem(EMAIL_CONFIG_KEY)) || {};
+      } catch {
+        return {};
+      }
+    }
+
+    function initEmailJS() {
+      const cfg = getEmailConfig();
+      if (cfg.publicKey) {
+        emailjs.init(cfg.publicKey);
+        return true;
+      }
+      return false;
+    }
+
+    async function sendConfirmationEmails(booking) {
+      const cfg = getEmailConfig();
+      if (!cfg.publicKey || !cfg.serviceId || !cfg.clientTemplateId) return false;
+
+      const serviceLabels = {
+        ext_simple: 'Extérieur Simple', ext_pro: 'Extérieur Pro',
+        int_simple: 'Intérieur Simple', int_pro: 'Intérieur Pro',
+        complet_simple: 'Complet Simple', complet_pro: 'Complet Pro',
+        windows: 'Vitres maison', sofa: 'Canapé tissu',
+        mattress: 'Matelas', carpet: 'Tapis (sur devis)'
+      };
+
+      const dateFR = new Date(booking.date + 'T00:00:00').toLocaleDateString('fr-FR', {
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+      });
+
+      const params = {
+        to_name:  booking.name,
+        to_email: booking.email,
+        service:  serviceLabels[booking.service] || booking.service,
+        vehicle:  booking.vehicle || 'N/A',
+        date:     dateFR,
+        slot:     booking.slot,
+        address:  `${booking.address}, ${booking.zip} ${booking.city}`,
+        phone:    booking.phone,
+        price:    booking.price,
+        admin_email: cfg.adminEmail || ''
+      };
+
+      try {
+        // Email au client
+        await emailjs.send(cfg.serviceId, cfg.clientTemplateId, params);
+        // Email à l'admin (optionnel)
+        if (cfg.adminTemplateId && cfg.adminEmail) {
+          await emailjs.send(cfg.serviceId, cfg.adminTemplateId, params);
+        }
+        return true;
+      } catch (err) {
+        console.error('EmailJS error:', err);
+        return false;
+      }
+    }
+
+    // ─── Configuration des créneaux ────────────────────────────────────────────
     const SLOT_CONFIG = {
       startHour: 8,
       endHour: 18,
@@ -454,20 +527,25 @@
     }
 
     // Soumission du formulaire
-    function handleSubmit(event) {
+    async function handleSubmit(event) {
       event.preventDefault();
-      
+
       const formData = new FormData(event.target);
       const selectedSlot = document.getElementById('selectedSlot').value;
-      
+
       if (!selectedSlot) {
         alert('Veuillez sélectionner un créneau');
         return;
       }
 
+      const submitBtn = event.target.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Envoi en cours…';
+
       const booking = {
         id: Date.now().toString(),
         name: formData.get('name'),
+        email: formData.get('email'),
         phone: formData.get('phone'),
         address: formData.get('address'),
         city: formData.get('city'),
@@ -481,12 +559,24 @@
       };
 
       bookingManager.addBooking(booking);
-      
+
+      // Envoi des emails
+      let emailSent = false;
+      if (initEmailJS()) {
+        emailSent = await sendConfirmationEmails(booking);
+      }
+
+      // Afficher le bon message dans la modal
+      document.getElementById('emailConfirmMsg').classList.toggle('hidden', !emailSent);
+      document.getElementById('emailErrorMsg').classList.toggle('hidden', emailSent);
+
       // Afficher la modal de confirmation
       document.getElementById('successModal').classList.remove('hidden');
-      
+
       // Réinitialiser le formulaire
       event.target.reset();
+      submitBtn.disabled = false;
+      submitBtn.textContent = '✨ Réserver ce créneau';
       document.getElementById('selectedSlot').value = '';
       updatePrice();
       displaySlots(document.getElementById('dateInput').value);
