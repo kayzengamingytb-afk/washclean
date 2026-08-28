@@ -1,0 +1,35 @@
+{
+  "name": "vertical-video-generator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CLI qui genere automatiquement des videos verticales 9:16 (TikTok / Shorts) a partir d'un simple sujet : script Claude, voix off ElevenLabs, visuels Replicate, montage Remotion.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "generate": "tsx src/cli/generate.ts",
+    "studio": "remotion studio src/remotion/index.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit",
+    "smoke": "tsx src/cli/smoke.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.122.0",
+    "@remotion/bundler": "4.0.518",
+    "@remotion/cli": "4.0.518",
+    "@remotion/renderer": "4.0.518",
+    "dotenv": "^17.2.3",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "remotion": "4.0.518",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.3",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "tsx": "^4.23.12",
+    "typescript": "^5.9.3"
+  }
+}
